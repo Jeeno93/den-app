@@ -2,11 +2,11 @@
   "expo": {
     "extra": {
       "eas": {
-        "projectId": "db5905c6-83c5-4130-abb4-f18632db51b7"
+        "projectId": "a2e7510b-8902-4750-88c9-f4b69fa5decd"
       }
     },
     "android": {
-      "package": "com.jeeno93.workspace"
+      "package": "com.jeeno93.den"
     }
   }
 }

@@ -2,7 +2,8 @@
 - [День storage & SQLITE_FULL](den-storage-sqlite-full.md) — storage is AsyncStorage (no SQL columns); SQLITE_FULL = Android ~6MB cap from legacy inline base64 photos; keep big blobs on the filesystem.
 - [Expo native module install](expo-native-module-install.md) — `expo install` fails here (npm ERESOLVE); use bundledNativeModules.json version + `pnpm --filter add pkg@ver`.
 - [День roadmap](../../docs/roadmap.md) — единый источник истины по трём трекам; статусы обновлять в конце каждой сессии.
-- Роли сессий: «Den Планирование» = штаб (стратегия, синхронизация, сквозные решения, интеграции); «Den Разработка» = senior-разработчик/архитектор (код, релизы, git/EAS); «Den Аналитика» = продуктовый аналитик (цифры, когорты, экономика); «Den Реклама» = маркетолог/ASO (материалы, кампании — без запуска до гейта). Роль-бриф — в начале каждой заметки трека.
+- Роли сессий (v2, 07.12): семь чатов — Штаб, Код, Данные, Тексты, Фоновые, Ревью, Дизайн; id, модели и протокол — в den-reporting.md. docs/roadmap.md правит только штаб; рабочие чаты пишут в отчёт и в свою заметку памяти.
+- [День reporting](den-reporting.md) — протокол чат-дивизии v2: роли, доступы, отчёты в штаб, распределение задач, эскалация.
 - [День analytics & attribution](den-analytics.md) — что выгружать из Amplitude/AppMetrica, известные проблемы атрибуции, baseline «до рекламы».
 - [День dev context](den-dev.md) — релизы 1.3.1/1.4.0, недельная рефлексия, дизайн-направление unslop (что трогаем / не трогаем).
 - [День growth](den-growth.md) — гейты перед рекламой, пороги пилота Директа, ASO/RuStore, НГ-кампания.
