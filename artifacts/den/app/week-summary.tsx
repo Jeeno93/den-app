@@ -117,6 +117,15 @@ export default function WeekSummaryScreen() {
         </View>
         <View style={styles.backBtn} />
       </View>
+      <TouchableOpacity
+        accessibilityRole="link"
+        onPress={() => router.push("/summaries" as any)}
+        activeOpacity={0.7}
+        style={[styles.archiveLink, { backgroundColor: theme.card, borderColor: theme.border }]}
+      >
+        <Text style={{ color: theme.primary, fontSize: 15, fontWeight: "600" }}>Все итоги</Text>
+        <Ionicons name="chevron-forward" size={16} color={theme.primary} />
+      </TouchableOpacity>
 
       {loaded && !summary && (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
@@ -241,6 +250,7 @@ const styles = StyleSheet.create({
   headerCenter: { flex: 1, alignItems: "center", gap: 1 },
   headerTitle: { fontSize: 16, fontWeight: "700" },
   headerSub: { fontSize: 12 },
+  archiveLink: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginHorizontal: 20, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 14, borderWidth: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40 },
   emptyText: { fontSize: 15, lineHeight: 22, textAlign: "center" },
   content: { paddingHorizontal: 20, paddingTop: 12, gap: 14 },
