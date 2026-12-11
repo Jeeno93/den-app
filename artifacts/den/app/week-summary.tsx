@@ -140,6 +140,12 @@ export default function WeekSummaryScreen() {
 
       {summary && (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}>
+          <Text style={[styles.headline, { color: theme.foreground }]}>{summaryHeadline(summary)}</Text>
+          {summaryComparison(summary) && (
+            <Text style={[styles.comparison, { color: theme.mutedForeground }]}>{summaryComparison(summary)}</Text>
+          )}
+          <ReflectionBlock kind="week" period={loaded!.start} theme={theme} />
+
           <Section
             title={`${summary.entryCount} ${plural(summary.entryCount, ["запись", "записи", "записей"])} из 7 дней`}
             theme={theme}
@@ -168,11 +174,6 @@ export default function WeekSummaryScreen() {
               ))}
             </View>
           </Section>
-
-          <Text style={[styles.headline, { color: theme.foreground }]}>{summaryHeadline(summary)}</Text>
-          {summaryComparison(summary) && (
-            <Text style={[styles.comparison, { color: theme.mutedForeground }]}>{summaryComparison(summary)}</Text>
-          )}
 
           {summary.brightest && (
             <Section title="Самый светлый день" theme={theme}>
@@ -232,8 +233,6 @@ export default function WeekSummaryScreen() {
               <QuoteRows quotes={topLearned(weekEntriesList, 3)} theme={theme} />
             </Section>
           )}
-
-          <ReflectionBlock kind="week" period={loaded!.start} theme={theme} />
 
           <Text style={[styles.footer, { color: theme.mutedForeground }]}>
             Итоги собраны на твоём телефоне из твоих записей и никуда не отправляются.

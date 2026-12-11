@@ -550,22 +550,22 @@ function reflectionKey(weekStart: string): string {
 }
 
 export async function getReflection(weekStart: string): Promise<WeekReflection | null> {
-  try {
-    const raw = await AsyncStorage.getItem(reflectionKey(weekStart));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return {
-      weekStart,
-      done: typeof parsed.done === "string" ? parsed.done : "",
-      wins: Array.isArray(parsed.wins) ? parsed.wins.filter((w: unknown) => typeof w === "string") : [],
-      problems: typeof parsed.problems === "string" ? parsed.problems : "",
-      nextWeekFocus: typeof parsed.nextWeekFocus === "string" ? parsed.nextWeekFocus : "",
-      createdAt: typeof parsed.createdAt === "string" ? parsed.createdAt : "",
-      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
-    };
-  } catch {
-    return null;
-  }
+  // Ошибки чтения (сбой AsyncStorage, битый JSON) пробрасываются наверх: их
+  // нельзя деградировать в null — иначе сбой чтения неотличим от «записи нет»,
+  // и последующее сохранение перезапишет существующую рефлексию пустой.
+  // null возвращается только когда записи действительно нет.
+  const raw = await AsyncStorage.getItem(reflectionKey(weekStart));
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  return {
+    weekStart,
+    done: typeof parsed.done === "string" ? parsed.done : "",
+    wins: Array.isArray(parsed.wins) ? parsed.wins.filter((w: unknown) => typeof w === "string") : [],
+    problems: typeof parsed.problems === "string" ? parsed.problems : "",
+    nextWeekFocus: typeof parsed.nextWeekFocus === "string" ? parsed.nextWeekFocus : "",
+    createdAt: typeof parsed.createdAt === "string" ? parsed.createdAt : "",
+    updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+  };
 }
 
 export async function saveReflection(reflection: WeekReflection): Promise<void> {
@@ -728,13 +728,11 @@ function normalizePeriodReflection(kind: PeriodKind, period: string, parsed: any
 }
 
 export async function getPeriodReflection(kind: PeriodKind, period: string): Promise<PeriodReflection | null> {
-  try {
-    const raw = await AsyncStorage.getItem(periodStorageKey(kind, period));
-    if (!raw) return null;
-    return normalizePeriodReflection(kind, period, JSON.parse(raw));
-  } catch {
-    return null;
-  }
+  // Контракт как у getReflection: ошибка чтения пробрасывается, null — только
+  // «записи нет». См. комментарий там.
+  const raw = await AsyncStorage.getItem(periodStorageKey(kind, period));
+  if (!raw) return null;
+  return normalizePeriodReflection(kind, period, JSON.parse(raw));
 }
 
 export async function savePeriodReflection(reflection: PeriodReflection): Promise<void> {
