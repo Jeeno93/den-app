@@ -215,6 +215,7 @@ const RB = (() => {
     Fragment,
     useState,
     useEffect,
+    useLayoutEffect: useEffect,
     useRef,
     // react-native примитивы
     View: host("View"),
@@ -306,6 +307,8 @@ const MOCKS = {
   "@react-native-async-storage/async-storage": { default: asyncStorageMock },
   "@amplitude/analytics-react-native": amplitudeMock,
   "@/constants/colors": { ...colors, default: colors },
+  "@/src/data/defaultTags": { defaultPlaces: [], defaultActivities: [] },
+  "@/src/utils/photoStorage": {},
   "@/src/storage/storage": {
     async getReflection(weekStart) {
       storageMock.getCalls.push(["week", weekStart]);
@@ -352,9 +355,9 @@ function moduleBindings(clause, source) {
   return code;
 }
 
-function transform(src) {
+function transform(src, filename) {
   const out = babel.transformSync(src, {
-    filename: "ReflectionBlock.tsx",
+    filename,
     configFile: false,
     babelrc: false,
     sourceType: "module",
@@ -371,11 +374,13 @@ function transform(src) {
 
 globalThis.__RB_MOCKS__ = MOCKS;
 
-const componentCode = transform(readFileSync(SRC, "utf8"));
-const componentModule = await import(
-  "data:text/javascript;base64," + Buffer.from(componentCode, "utf8").toString("base64")
-);
-const ReflectionBlock = componentModule.ReflectionBlock;
+function importSource(filename) {
+  const code = transform(readFileSync(filename, "utf8"), filename);
+  return import("data:text/javascript;base64," + Buffer.from(code, "utf8").toString("base64"));
+}
+
+const realStorage = await importSource(path.join(DEN_ROOT, "src/storage/storage.ts"));
+const { ReflectionBlock } = await importSource(SRC);
 
 // ─────────────────────────────── примитивы ────────────────────────────────
 const theme = colors;
@@ -533,17 +538,42 @@ test("поздний blur поля, отрисованного до смены �
     weekReflection("данные A", "проблема A", "фокус A"),
   );
   const staleField = RB.fields(inst)[0];
-
+  const queueRefs = inst.hooks.map((slot) => slot.ref).filter((ref) => ref?.current instanceof Promise);
+  assert.equal(queueRefs.length, 1, "найдена очередь сохранений компонента");
+  const [queue] = queueRefs;
+  staleField.onEndEditing({ nativeEvent: { text: "ответ A" } });
+  // Допустимый коммит уже в очереди: переход не должен отменять его.
   const loadB = deferred();
-  storageMock.getImpl = () => loadB.promise;
+  storageMock.getImpl = (_, period) =>
+    period === WEEK_B ? loadB.promise : Promise.resolve(weekReflection("данные A"));
   RB.updateProps(inst, { kind: "week", period: WEEK_B, theme });
+  assert.deepEqual(RB.fields(inst), []);
 
-  // Blur прилетает от уже отрисованного (старого) поля.
+  // Вызываем обработчик из рендера A, пока B ещё грузится.
+  const queuedA = queue.current;
   staleField.onEndEditing({ nativeEvent: { text: "поздний blur A" } });
+  loadB.resolve(null);
+  await queue.current;
   await RB.settle(inst);
 
-  assert.equal(storageMock.weekSaves.length, 0, "чужой/незагруженный период не сохраняется");
-  assert.deepEqual(amplitudeMock.names(), []);
+  assert.equal(queue.current, queuedA, "поздний blur не ставит новый коммит в очередь");
+  assert.deepEqual(storageMock.weekSaves.map((entry) => entry.weekStart), [WEEK_A]);
+  assert.equal(storageMock.weekSaves[0].done, "ответ A");
+  staleField.onChangeText("поздний ввод A");
+  staleField.onEndEditing({ nativeEvent: { text: "blur после загрузки B" } });
+  await queue.current;
+  await RB.settle(inst);
+  assert.equal(queue.current, queuedA, "старое поле игнорируется и после загрузки B");
+  assert.deepEqual(RB.fields(inst).map((field) => field.value), [""]);
+
+  RB.fields(inst)[0].onChangeText("ответ B");
+  await RB.settle(inst);
+  RB.fields(inst)[0].onEndEditing({ nativeEvent: { text: "ответ B" } });
+  await queue.current;
+  await RB.settle(inst);
+  assert.deepEqual(storageMock.weekSaves.map((entry) => entry.weekStart), [WEEK_A, WEEK_B]);
+  const [, savedB] = storageMock.weekSaves;
+  assert.deepEqual([savedB.done, savedB.problems, savedB.nextWeekFocus], ["ответ B", "", ""]);
 });
 
 test("после загрузки обычное сохранение недели: формат записи и условия событий", async () => {
@@ -682,26 +712,42 @@ test("год: гейт загрузки и сохранение после не�
   ]);
 });
 
-test("ошибка загрузки: безопасное состояние без ввода и без записи, с повтором", async () => {
-  resetAll();
-  const inst = await mountBlock({ kind: "week", period: WEEK_A, theme }, async () => {
-    throw new Error("boom");
+for (const [kind, period, reflection, fieldCount] of [
+  ["week", WEEK_A, weekReflection("после повтора"), 1],
+  ["month", "2026-11", periodReflection("month", "2026-11", "после повтора"), 3],
+]) {
+  test(`${kind}: ошибка AsyncStorage через настоящий storage закрывает ввод до повтора`, async (t) => {
+    resetAll();
+    const key = `${kind}_${period}`;
+    const read = kind === "week"
+      ? () => realStorage.getReflection(period)
+      : () => realStorage.getPeriodReflection(kind, period);
+    assert.equal(await read(), null, "отсутствующий ключ — не ошибка");
+
+    const raw = JSON.stringify(reflection);
+    asyncStorageMock.map.set(key, raw);
+    const failure = new Error("AsyncStorage недоступен");
+    const getItem = t.mock.method(asyncStorageMock, "getItem", async () => { throw failure; });
+    await assert.rejects(read, (error) => error === failure);
+
+    const inst = await mountBlock({ kind, period, theme }, read);
+    assert.deepEqual(getItem.mock.calls.map((call) => call.arguments), [[key], [key]]);
+    assert.equal(RB.fields(inst).length, 0, "при ошибке поля недоступны");
+    assert.match(RB.textOf(inst), /Не удалось загрузить/);
+    const buttons = RB.buttons(inst);
+    assert.equal(buttons.length, 1, "есть кнопка повтора");
+
+    getItem.mock.restore();
+    buttons[0].onPress();
+    await RB.settle(inst);
+
+    assert.equal(RB.fields(inst).length, fieldCount);
+    assert.equal(RB.fields(inst)[0].value, "после повтора");
+    assert.doesNotMatch(RB.textOf(inst), /Не удалось загрузить/);
+    assert.deepEqual(storageMock.weekSaves, []);
+    assert.deepEqual(storageMock.periodSaves, []);
+    assert.deepEqual([...asyncStorageMock.map], [[key, raw]]);
+    assert.deepEqual(amplitudeMock.names(), []);
+    RB.unmount(inst);
   });
-
-  assert.equal(RB.fields(inst).length, 0, "при ошибке поля недоступны");
-  assert.match(RB.textOf(inst), /Не удалось загрузить/);
-  assert.equal(storageMock.weekSaves.length, 0);
-  assert.deepEqual(amplitudeMock.names(), []);
-
-  const buttons = RB.buttons(inst);
-  assert.equal(buttons.length, 1, "есть кнопка повтора");
-
-  storageMock.getImpl = async () => weekReflection("после повтора");
-  buttons[0].onPress();
-  await RB.settle(inst);
-
-  assert.equal(RB.fields(inst).length, 1);
-  assert.equal(RB.fields(inst)[0].value, "после повтора");
-  assert.equal(RB.textOf(inst).includes("Не удалось загрузить"), false);
-  assert.equal(storageMock.weekSaves.length, 0);
-});
+}

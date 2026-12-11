@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as amplitude from "@amplitude/analytics-react-native";
@@ -111,6 +111,11 @@ export function ReflectionBlock({ kind, period, theme }: ReflectionBlockProps) {
   const persistQueue = useRef<Promise<void>>(Promise.resolve());
 
   const loadKey = `${kind}|${period}`;
+  const activeLoadKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    activeLoadKey.current = loadKey;
+    return () => { activeLoadKey.current = null; };
+  }, [loadKey]);
   const isLoaded = load !== null && load.key === loadKey && load.status === "ready";
   const isFailed = load !== null && load.key === loadKey && load.status === "error";
 
@@ -196,14 +201,18 @@ export function ReflectionBlock({ kind, period, theme }: ReflectionBlockProps) {
     } catch {}
   }
 
-  function commitField(field: "done" | "problems" | "focus", value: string) {
-    // Сохраняем только фактически загруженный период: поздний blur поля,
-    // отрисованного до смены kind/period, отбрасывается.
-    if (!isLoaded) return;
-    const next = { done, problems, focus, [field]: value };
+  function changeField(field: "done" | "problems" | "focus", value: string) {
+    if (!isLoaded || activeLoadKey.current !== loadKey) return;
     if (field === "done") setDone(value);
     if (field === "problems") setProblems(value);
     if (field === "focus") setFocus(value);
+  }
+
+  function commitField(field: "done" | "problems" | "focus", value: string) {
+    // Старый обработчик замкнут на прежний isLoaded: сверяем также активный период.
+    if (!isLoaded || activeLoadKey.current !== loadKey) return;
+    const next = { done, problems, focus, [field]: value };
+    changeField(field, value);
     // Сериализуем: быстрые коммиты не должны пересекаться в check→set
     // (двойные started/completed) и перезаписывать поля друг друга.
     const task = () => persist(next);
@@ -244,7 +253,7 @@ export function ReflectionBlock({ kind, period, theme }: ReflectionBlockProps) {
           <TextInput
             style={[styles.input, { backgroundColor: theme.secondary, color: theme.foreground }]}
             value={done}
-            onChangeText={setDone}
+            onChangeText={(value) => changeField("done", value)}
             onEndEditing={(e) => commitField("done", e.nativeEvent.text)}
             placeholder={copy.impressionsPlaceholder}
             placeholderTextColor={theme.mutedForeground}
@@ -263,7 +272,7 @@ export function ReflectionBlock({ kind, period, theme }: ReflectionBlockProps) {
               <TextInput
                 style={[styles.input, { backgroundColor: theme.secondary, color: theme.foreground }]}
                 value={problems}
-                onChangeText={setProblems}
+                onChangeText={(value) => changeField("problems", value)}
                 onEndEditing={(e) => commitField("problems", e.nativeEvent.text)}
                 placeholder={copy.unexpectedPlaceholder}
                 placeholderTextColor={theme.mutedForeground}
@@ -274,7 +283,7 @@ export function ReflectionBlock({ kind, period, theme }: ReflectionBlockProps) {
               <TextInput
                 style={[styles.input, { backgroundColor: theme.secondary, color: theme.foreground }]}
                 value={focus}
-                onChangeText={setFocus}
+                onChangeText={(value) => changeField("focus", value)}
                 onEndEditing={(e) => commitField("focus", e.nativeEvent.text)}
                 placeholder="Одно главное, что берёшь с собой"
                 placeholderTextColor={theme.mutedForeground}
